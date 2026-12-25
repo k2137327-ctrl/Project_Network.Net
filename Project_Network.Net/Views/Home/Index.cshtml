@@ -1,0 +1,269 @@
+﻿@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>NetGuard</title>
+    <style>
+        :root {
+            color-scheme: light;
+            --bg: #f5f6fa;
+            --card: #fff;
+            --ink: #1a1d29;
+            --mute: #6b7280;
+            --line: #e5e8ef;
+            --bad: #b42318;
+            --blue: #2563eb
+        }
+
+        * {
+            box-sizing: border-box
+        }
+
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--ink);
+            font: 14px/1.5 "Segoe UI",sans-serif
+        }
+
+        .top {
+            max-width: 1240px;
+            margin: 0 auto;
+            padding: 20px 20px 16px
+        }
+
+        .row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            align-items: center;
+            justify-content: space-between
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 22px
+        }
+
+        h2 {
+            margin: 0 0 14px;
+            font-size: 16px
+        }
+
+        button {
+            font: 600 14px "Segoe UI",sans-serif;
+            border: 0;
+            border-radius: 8px;
+            padding: 9px 16px;
+            cursor: pointer;
+            background: var(--bad);
+            color: #fff
+        }
+
+        #notify {
+            background: var(--card);
+            color: var(--ink);
+            border: 1px solid var(--line)
+        }
+
+        .card {
+            border: 1px solid var(--line)
+        }
+
+        #state {
+            margin-top: 14px;
+            font-size: 20px;
+            font-weight: 700;
+            color: #15803d
+        }
+
+        .bad #state {
+            color: var(--bad)
+        }
+
+        main {
+            max-width: 1240px;
+            margin: 0 auto;
+            padding: 0 20px 24px
+        }
+
+        .card {
+            background: var(--card);
+            border-radius: 14px;
+            padding: 18px;
+            min-width: 0
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(4,1fr);
+            padding: 0
+        }
+
+            .stats div {
+                padding: 16px 20px;
+                border-left: 1px solid var(--line)
+            }
+
+                .stats div:first-child {
+                    border: 0
+                }
+
+            .stats b {
+                display: block;
+                font-size: 26px;
+                overflow-wrap: anywhere
+            }
+
+            .stats span {
+                color: var(--mute)
+            }
+
+        #nAlerts {
+            color: var(--bad)
+        }
+
+        .cols {
+            display: grid;
+            grid-template-columns: 3fr 2fr;
+            gap: 16px;
+            margin-top: 16px;
+            align-items: start
+        }
+
+        .stack {
+            display: grid;
+            gap: 16px;
+            min-width: 0
+        }
+
+        svg {
+            width: 100%;
+            height: 190px;
+            display: block
+        }
+
+        .proto {
+            display: grid;
+            grid-template-columns: 90px 1fr 44px;
+            gap: 10px;
+            align-items: center;
+            margin-bottom: 8px
+        }
+
+        .track {
+            height: 10px;
+            border-radius: 5px;
+            background: var(--line)
+        }
+
+            .track i {
+                display: block;
+                height: 100%;
+                border-radius: 5px;
+                background: var(--blue)
+            }
+
+        #alerts {
+            max-height: 470px;
+            overflow: auto
+        }
+
+        .alert {
+            border-left: 4px solid #b45309;
+            background: #f8f9fc;
+            border-radius: 6px;
+            padding: 10px 12px;
+            margin-bottom: 10px
+        }
+
+            .alert.High {
+                border-color: var(--bad)
+            }
+
+            .alert small {
+                color: var(--mute);
+                display: block
+            }
+
+        @@media(max-width:850px) {
+            .cols {
+                grid-template-columns: 1fr
+            }
+
+            .stats {
+                grid-template-columns: 1fr 1fr
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="top" id="top">
+        <div class="row"><h1>NetGuard</h1><div class="row"><span id="conn">Connecting…</span><button id="notify">Enable notifications</button><button class="run" data-file="normal">Run normal</button><button class="run" data-file="attack">Run attack</button><button id="stop">Stop</button></div></div>
+        <div id="state">Network is safe</div>
+    </div>
+    <main>
+        <div class="card stats">
+            <div><span>Total packets</span><b id="nPackets">0</b></div>
+            <div><span>Detected alerts</span><b id="nAlerts">0</b></div>
+            <div><span>Top talker (IP)</span><b id="talker">-</b></div>
+            <div><span>Packets per second</span><b id="pps">0</b></div>
+        </div>
+        <div class="cols">
+            <div class="stack">
+                <div class="card"><h2>Traffic, last 60 seconds</h2><svg viewBox="0 0 600 190" preserveAspectRatio="none"><polygon id="area" fill="var(--blue)" opacity=".15" /><polyline id="line" fill="none" stroke="var(--blue)" stroke-width="2.5" /></svg></div>
+                <div class="card"><h2>Protocol distribution</h2><div id="protos"></div></div>
+            </div>
+            <div class="card"><h2>Live alerts</h2><div id="alerts">No attacks detected.</div></div>
+        </div>
+    </main>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
+    <script>
+        const $ = id => document.getElementById(id);
+        let total = 0, now = 0, count = 0, hub = null, frozen = false; const talkers = {}, protos = {}, series = Array(60).fill(0);
+        function el(tag, text, cls) { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; }
+        function onPacket(p) {
+            if (frozen) return; total++; now++; if (p.src !== '-') talkers[p.src] = (talkers[p.src] || 0) + 1;
+            const key = ['TCP', 'UDP', 'ICMP'].includes(p.transport) ? p.transport : 'ARP / other'; protos[key] = (protos[key] || 0) + 1;
+        }
+        function onAlert(a) {
+            if (frozen) return; if (!count) $('alerts').textContent = ''; $('nAlerts').textContent = ++count;
+            const box = el('div', '', 'alert ' + a.severity);
+            box.append(el('b', a.type + ' (' + a.severity + ')'), el('div', a.source + ' to ' + a.destination), el('small', a.protocol + ', ' + a.details + ', ' + new Date(a.time * 1000).toLocaleTimeString()));
+            $('alerts').prepend(box); $('top').classList.add('bad'); $('state').textContent = 'Under attack: ' + a.type;
+            if (window.Notification && Notification.permission === 'granted') new Notification('Attack detected', { body: a.type + ' from ' + a.source });
+        }
+        function render() {
+            $('nPackets').textContent = total.toLocaleString();
+            const t = Object.entries(talkers).sort((a, b) => b[1] - a[1])[0]; $('talker').textContent = t ? t[0] : '-';
+            $('protos').replaceChildren(...Object.entries(protos).map(([k, n]) => {
+                const pc = Math.round(n / total * 100), r = el('div', '', 'proto'), tr = el('div', '', 'track'), i = el('i', '');
+                i.style.width = pc + '%'; tr.append(i); i.style.background = { TCP: '#2563eb', UDP: '#0f766e', ICMP: '#b45309' }[k] || '#6b7280'; r.append(el('span', k), tr, el('span', pc + '%')); return r;
+            }));
+        }
+        function tick() {
+            if (frozen) return; $('pps').textContent = now; series.push(now); series.shift(); now = 0;
+            const max = Math.max(1, ...series), pts = series.map((v, i) => (i * 600 / 59) + ',' + (185 - v / max * 175)).join(' ');
+            $('line').setAttribute('points', pts); $('area').setAttribute('points', '0,190 ' + pts + ' 600,190'); render();
+        }
+        setInterval(tick, 1000); tick();
+        $('notify').onclick = () => window.Notification && Notification.requestPermission().then(r => $('notify').textContent = r === 'granted' ? 'Notifications on' : 'Notifications blocked');
+        function reset() {
+            frozen = false; total = now = count = 0; series.fill(0);
+            for (const k in talkers) delete talkers[k]; for (const k in protos) delete protos[k];
+            $('alerts').textContent = 'No attacks detected.'; $('nAlerts').textContent = 0;
+            $('top').classList.remove('bad'); $('state').textContent = 'Network is safe'; render();
+        }
+        const post = url => fetch(url, { method: 'POST' }).then(r => { if (!r.ok) $('conn').textContent = 'Request failed: ' + r.status; });
+        document.querySelectorAll('.run').forEach(b => b.onclick = () => { reset(); post('/Capture/Start?file=' + b.dataset.file); });
+        $('stop').onclick = () => { frozen = true; $('conn').textContent = 'Stopped'; post('/Capture/Stop'); };
+        hub = new signalR.HubConnectionBuilder().withUrl('/hub').withAutomaticReconnect().build();
+        hub.on('packet', onPacket); hub.on('attack', onAlert); hub.on('status', s => { if (!frozen) $('conn').textContent = s; });
+        hub.start().then(() => $('conn').textContent = 'Ready').catch(() => $('conn').textContent = 'Cannot connect. Is the app running?');
+    </script>
+</body>
+</html>
